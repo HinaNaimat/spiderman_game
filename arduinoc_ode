@@ -1,0 +1,22 @@
+const int pinX = A0;
+const int pinY = A1;
+const int pinButton = 2;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(pinButton, INPUT_PULLUP);
+}
+
+void loop() {
+  int xVal = analogRead(pinX);
+  int yVal = analogRead(pinY);
+  int buttonVal = digitalRead(pinButton);
+
+  Serial.print(xVal);
+  Serial.print(",");
+  Serial.print(yVal);
+  Serial.print(",");
+  Serial.println(buttonVal);
+
+  delay(20);
+}

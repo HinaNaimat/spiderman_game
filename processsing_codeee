@@ -1,0 +1,329 @@
+import processing.serial.*;
+
+Serial arduino;
+
+int xValue = 512;
+int yValue = 512;
+int buttonState = 1;
+int lastButtonState = 1;
+
+// Game variables
+float spideyX = 400;
+float goblinX = 400;
+float goblinSpeed = 4.0;
+
+// Web / Projectile
+float webX = -100, webY = -100;
+boolean isShooting = false;
+
+// Pumpkin Bombs
+ArrayList<PVector> bombs = new ArrayList<PVector>();
+int bombTimer = 0;
+
+// Stats
+int score = 0;
+int spideyHealth = 3;
+boolean gameOver = false;
+
+void setup() {
+  size(900, 650); // Thodi badi screen taake buildings aur action ke liye space zyada ho
+  println(Serial.list());
+  
+  arduino = new Serial(this, Serial.list()[1], 9600);
+  arduino.bufferUntil('\n');
+  
+  resetGame();
+}
+
+void draw() {
+  drawCitySkyline(); // Saari buildings aur background
+  
+  if (!gameOver) {
+    updateGameLogic();
+    drawGameElements();
+  } else {
+    drawGameOverScreen();
+  }
+}
+
+void updateGameLogic() {
+  // Spidey Movement across full width
+  spideyX = map(xValue, 0, 1023, 60, width - 60);
+  
+  // Goblin Patrol
+  goblinX += goblinSpeed;
+  if (goblinX > width - 80 || goblinX < 80) {
+    goblinSpeed *= -1;
+  }
+  
+  // Web Shooting
+  if (buttonState == 0 && lastButtonState == 1 && !isShooting) {
+    webX = spideyX;
+    webY = height - 120;
+    isShooting = true;
+  }
+  lastButtonState = buttonState;
+  
+  if (isShooting) {
+    webY -= 20;
+    if (dist(webX, webY, goblinX, 100) < 50) {
+      score += 10;
+      isShooting = false;
+      webY = -100;
+    }
+    if (webY < 0) {
+      isShooting = false;
+    }
+  }
+  
+  // Pumpkin Bombs Spawning
+  bombTimer++;
+  if (bombTimer > 30) {
+    bombs.add(new PVector(goblinX, 120));
+    bombTimer = 0;
+  }
+  
+  // Update Bombs
+  for (int i = bombs.size() - 1; i >= 0; i--) {
+    PVector b = bombs.get(i);
+    b.y += 5;
+    
+    if (dist(b.x, b.y, spideyX, height - 90) < 35) {
+      spideyHealth--;
+      bombs.remove(i);
+      if (spideyHealth <= 0) {
+        gameOver = true;
+      }
+    } else if (b.y > height) {
+      bombs.remove(i);
+    }
+  }
+}
+
+void drawGameElements() {
+  // ==================== GREEN GOBLIN (Full Details & Glider) ====================
+  pushMatrix();
+  translate(goblinX, 100);
+  
+  // Glider Wings & Engine
+  fill(70, 70, 80);
+  stroke(30);
+  strokeWeight(2);
+  beginShape();
+  vertex(-60, 25);
+  vertex(60, 25);
+  vertex(45, 45);
+  vertex(-45, 45);
+  endShape(CLOSE);
+  
+  // Engine Fire
+  fill(255, 120, 0);
+  noStroke();
+  ellipse(-25, 50, 16, 26);
+  ellipse(25, 50, 16, 26);
+  
+  // Goblin Body & Satchel (Bag)
+  fill(85, 25, 120);
+  stroke(20);
+  rect(-20, -12, 40, 42, 6);
+  
+  // Brown pouch strap
+  stroke(139, 69, 19);
+  strokeWeight(3);
+  line(-20, -5, 20, 15);
+  noStroke();
+  
+  // Goblin Head & Pointy Hat
+  fill(40, 170, 40);
+  ellipse(0, -25, 36, 36);
+  
+  // Yellow Evil Eyes
+  fill(255, 255, 0);
+  triangle(-12, -28, -5, -22, -14, -20);
+  triangle(12, -28, 5, -22, 14, -20);
+  
+  // Pointy Purple Hood
+  fill(85, 25, 120);
+  beginShape();
+  vertex(-18, -35);
+  vertex(18, -35);
+  vertex(0, -75);
+  endShape(CLOSE);
+  
+  popMatrix();
+
+  // ==================== SPIDER-MAN (Full Body Action Pose) ====================
+  pushMatrix();
+  translate(spideyX, height - 95);
+  
+  // Legs (Crouching / Action stance)
+  stroke(220, 30, 30);
+  strokeWeight(8);
+  // Left leg bent
+  line(0, 15, -20, 35);
+  line(-20, 35, -30, 20);
+  // Right leg bent
+  line(0, 15, 20, 35);
+  line(20, 35, 30, 20);
+  
+  // Arms (Shooting web pose)
+  // Left arm gripping/balancing
+  line(-10, -5, -30, -15);
+  // Right arm outstretched forward shooting web
+  line(10, -5, 35, -25);
+  
+  noStroke();
+  
+  // Full Torso (Red & Blue Suit)
+  fill(30, 80, 220); // Blue sides
+  rect(-18, -25, 36, 42, 6);
+  fill(220, 30, 30); // Red center chest
+  rect(-10, -25, 20, 42, 3);
+  
+  // Spider chest emblem (Simplified black shape)
+  fill(0);
+  ellipse(0, -5, 8, 12);
+  
+  // Full Head with Classic Mask & Big Eyes
+  fill(220, 30, 30);
+  ellipse(0, -42, 30, 34);
+  
+  // Big White/Black Eyes
+  fill(0);
+  pushMatrix();
+  translate(-6, -44);
+  rotate(QUARTER_PI * 0.4);
+  ellipse(0, 0, 9, 15);
+  popMatrix();
+  
+  pushMatrix();
+  translate(6, -44);
+  rotate(-QUARTER_PI * 0.4);
+  ellipse(0, 0, 9, 15);
+  popMatrix();
+  
+  popMatrix();
+
+  // ==================== WEB SHOT ====================
+  if (isShooting) {
+    stroke(255);
+    strokeWeight(3);
+    line(webX, webY, webX, webY + 30);
+    noStroke();
+  }
+
+  // ==================== PUMPKIN BOMBS ====================
+  for (PVector b : bombs) {
+    fill(255, 100, 0);
+    stroke(80, 20, 0);
+    strokeWeight(1.5);
+    ellipse(b.x, b.y, 24, 24);
+    
+    // Bomb details
+    fill(255, 255, 0);
+    noStroke();
+    ellipse(b.x - 4, b.y - 3, 4, 4);
+    ellipse(b.x + 4, b.y - 3, 4, 4);
+    rect(b.x - 5, b.y + 4, 10, 2);
+  }
+
+  // ==================== HUD / UI ====================
+  fill(255);
+  textSize(22);
+  text("Score: " + score, 30, 40);
+  text("Spidey Health: " + spideyHealth, 30, 75);
+  
+  textSize(12);
+  fill(160);
+  text("Joystick X: " + xValue + " | Button: " + buttonState, 30, height - 15);
+}
+
+void drawCitySkyline() {
+  // Dark night sky
+  background(10, 10, 25);
+  
+  // Moon in the background
+  fill(220, 220, 250, 150);
+  noStroke();
+  ellipse(750, 90, 80, 80);
+  
+  // --- BACKGROUND BUILDINGS (Saari buildings alag-alag widths aur heights ki) ---
+  fill(20, 20, 35);
+  rect(20, 250, 100, 400);
+  rect(110, 180, 90, 470);
+  rect(195, 220, 110, 430);
+  rect(300, 130, 120, 520);
+  rect(415, 200, 95, 450);
+  rect(505, 150, 115, 500);
+  rect(615, 230, 105, 420);
+  rect(715, 170, 100, 480);
+  rect(810, 260, 90, 390);
+  
+  // --- FOREGROUND BUILDINGS / DETAILS ---
+  fill(30, 30, 50);
+  rect(0, 320, 80, 330);
+  rect(250, 280, 70, 370);
+  rect(570, 300, 85, 350);
+  rect(820, 340, 80, 310);
+  
+  // Glowing Windows on all buildings (Detailed city night look)
+  fill(255, 255, 150, 160);
+  for (int x = 35; x < width; x += 30) {
+    for (int y = 200; y < height - 50; y += 40) {
+      // Random pattern for windows so it looks natural
+      if ((x + y) % 5 == 0 || (x * y) % 7 == 0) {
+        rect(x, y, 6, 10);
+      }
+    }
+  }
+  
+  // Street ground line
+  stroke(90, 90, 140);
+  strokeWeight(5);
+  line(0, height - 20, width, height - 20);
+  noStroke();
+}
+
+void drawGameOverScreen() {
+  fill(0, 0, 0, 210);
+  rect(0, 0, width, height);
+
+  fill(255, 50, 50);
+  textAlign(CENTER, CENTER);
+  textSize(48);
+  text("GAME OVER", width / 2, height / 2 - 40);
+
+  fill(255);
+  textSize(22);
+  text("Green Goblin Won! Final Score: " + score, width / 2, height / 2 + 10);
+  text("Press Joystick Center Button to Restart", width / 2, height / 2 + 55);
+  
+  textAlign(LEFT, BASELINE);
+
+  if (buttonState == 0) {
+    resetGame();
+  }
+}
+
+void resetGame() {
+  spideyX = width / 2;
+  goblinX = width / 2;
+  score = 0;
+  spideyHealth = 3;
+  bombs.clear();
+  isShooting = false;
+  gameOver = false;
+}
+
+void serialEvent(Serial arduinoPort) {
+  String data = arduinoPort.readStringUntil('\n');
+  if (data != null) {
+    data = trim(data);
+    String[] values = split(data, ',');
+    if (values.length == 3) {
+      xValue = int(values[0]);
+      yValue = int(values[1]);
+      buttonState = int(values[2]);
+    }
+  }
+}
